@@ -35,9 +35,24 @@ import {
   rejectsToolCalls, recoveryFailure, recoveryKind, recoveryPlan,
   recoveryRequestAllowed, recoveryTransportFailure, readRecoveryText, waitForRecovery,
 } from "./recovery.mjs"
+import { TlsBridge } from "./tls-bridge.mjs"
 
 const PROVIDER = "xingchi"
 const BASE_URL = "https://api.xingchiapi.com/v1"
+
+// TLS 指纹桥：星驰只放行与其官方客户端一致的 TLS ClientHello 指纹，插件宿主 Bun 的
+// TLS 栈指纹不匹配（403 client_tls_fingerprint_mismatch）。tlsBridge 指向本机
+// SecureTransport 桥（随插件附带的 bridge/xingchi-tlsbridge），由它复刻官方客户端
+// 指纹转发上游；桥按需启动，未配置 tlsBridge 时一切照旧直连。
+let tlsBridge = new TlsBridge("")
+function bridgedTlsUrl(url) {
+  return tlsBridge.urlFor(url)
+}
+async function upstreamFetch(url, init) {
+  const target = bridgedTlsUrl(url)
+  if (target !== url) await tlsBridge.ensure()
+  return fetch(target, init)
+}
 // 面板站点（浏览器登录用）
 const PANEL_SITE = "https://xingchiapi.com"
 const PANEL_LOGIN = `${PANEL_SITE}/login`
@@ -203,7 +218,7 @@ async function panelRequest(panelBase, path, options = {}) {
   if (ua) headers["user-agent"] = ua
   if (body !== undefined) headers["content-type"] = "application/json"
 
-  const res = await fetch(panelUrl(panelBase, path), {
+  const res = await upstreamFetch(panelUrl(panelBase, path), {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -491,7 +506,7 @@ function ensureGroupKeys(panelBase, token, ua, primaryKey, provision = false) {
 // 某个 key 能用的模型
 async function listModelsForKey(baseUrl, key, ua) {
   try {
-    const res = await fetch(`${baseUrl}/models`, {
+    const res = await upstreamFetch(`${baseUrl}/models`, {
       headers: { authorization: `Bearer ${key}`, "user-agent": ua },
       signal: AbortSignal.timeout(15000),
     })
@@ -857,7 +872,7 @@ async function probeToolSupport(baseUrl, key, model, ua) {
   // 通用 Responses 探测无法测出 Claude Code 的工具能力。
   if (isClaudeModel(model)) return null
   try {
-    const res = await fetch(`${baseUrl}/responses`, {
+    const res = await upstreamFetch(`${baseUrl}/responses`, {
       method: "POST",
       headers: {
         authorization: `Bearer ${key}`,
@@ -1585,6 +1600,7 @@ export const XingchiPlugin = async (input, options) => {
   // magpie 的配置目录：分组缓存放在那里，插件目录不能放（见 GROUPS_FILE 那段）。
   const magpieDir = String(input?.directory ?? input?.worktree ?? "").trim()
   const baseUrl = String(options?.baseUrl ?? BASE_URL).replace(/\/+$/, "")
+  tlsBridge = new TlsBridge(options?.tlsBridge ?? "", { origin: new URL(BASE_URL).origin })
   // 面板地址默认跟着网关走（同一个主机的 /api/v1），也可以单独配。
   const panelBase = options?.panelBaseUrl ?? panelBaseFrom(baseUrl)
   // Responses 可选预设 UA；Claude 请求沿用真实客户端发送的 UA。
@@ -1762,7 +1778,7 @@ export const XingchiPlugin = async (input, options) => {
         if (!key) return { error: "没有登录", windows: [] }
         const ua = pickUserAgent(null, userAgent)
         try {
-          const res = await fetch(`${baseUrl}/usage`, {
+          const res = await upstreamFetch(`${baseUrl}/usage`, {
             headers: { authorization: `Bearer ${key}`, "user-agent": ua },
             signal: AbortSignal.timeout(15000),
           })
@@ -2118,7 +2134,15 @@ export const XingchiPlugin = async (input, options) => {
               let fetched
               try {
                 if (canRecover) signal?.throwIfAborted()
-                fetched = await fetch(input, { ...init, headers, body, redirect })
+                const bridgedInput = bridgedTlsUrl(input)
+                if (bridgedInput !== input) await tlsBridge.ensure()
+                fetched = bridgedInput === input
+                  ? await fetch(input, { ...init, headers, body, redirect })
+                  : await fetch(bridgedInput, {
+                      ...init, headers, body, redirect,
+                      method: init?.method ?? (input instanceof Request ? input.method : undefined),
+                      signal,
+                    })
               } catch (error) {
                 const failure = transportFailure(error)
                 if (await recover(failure)) continue
@@ -2325,7 +2349,7 @@ export const XingchiPlugin = async (input, options) => {
         const cache = await readGroupCache(groupStore)
         let data
         try {
-          const res = await fetch(`${baseUrl}/models`, {
+          const res = await upstreamFetch(`${baseUrl}/models`, {
             headers: { authorization: `Bearer ${key}`, "user-agent": ua },
             signal: AbortSignal.timeout(15000),
           })

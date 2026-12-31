@@ -11,6 +11,8 @@
     "turn-limits.mjs",
     "stream-limits.mjs",
     "recovery.mjs",
+    "tls-bridge.mjs",
+    "bridge",
     "scripts/codex-handoff.mjs",
     "examples/codex-handoff.hooks.json",
     "README.md",
@@ -51,7 +53,8 @@
       "autoProvisionKeys": false,
       "probeToolCapabilities": false,
       "codexAutoHandoff": false,
-      "codexAutoOpen": true
+      "codexAutoOpen": true,
+      "tlsBridge": "http://127.0.0.1:18470"
     }
   }
 }

@@ -557,6 +557,7 @@ bun test tests/history-reasoning.test.mjs tests/history-reasoning-loader.test.mj
 | `codexAutoOpen` | `true` | 交接完成后在 Codex 桌面端打开新会话；仅在自动续接开启时作用。 |
 | `autoProvisionKeys` | `false` | 允许登录时创建/改绑 API key，并为没有 key 的分组建 key。会修改星驰面板；默认关闭。 |
 | `probeToolCapabilities` | `false` | 同步模型时主动探测工具能力，可能产生费用。关闭时仍读取普通请求中已确认的工具限制。 |
+| `tlsBridge` | `http://127.0.0.1:18470` | 本机 TLS 指纹桥地址。星驰网关只放行官方交互式客户端的 TLS 指纹，而 Magpie 插件运行在 Bun 里，TLS 栈与官方 Codex 不同；设置后发往 `api.xingchiapi.com` 的请求改由 `bridge/` 下的 Swift SecureTransport 桥转发（首次请求自动拉起，无需开机启动）。留空则直连上游。 |
 
 如果选项显示为 JSON 编辑框，修改对应的 `true` / `false` 后点击 **保存**，其余字段保持原样。
 只用原文封装时，将 `codexAutoHandoff` 设为 `false`，自动创建和跳转都会停止；

@@ -11,7 +11,8 @@ Apple SecureTransport（TLS 指纹 JA3 `a4c68b65b20c06a81396cba4fc47a83b`），�
 改投到这里，并在第一次请求前按需拉起桥进程（`tls-bridge.mjs`），因此不需要
 launchd / 开机启动项。
 
-- 构建：`./build.sh`（要求已装 Xcode Command Line Tools）。
+- 架构：`xingchi-tlsbridge` 是通用二进制（`x86_64` + `arm64`），Intel 与 Apple Silicon 的 Mac 都直接可用。
+- 构建：`./build.sh`（要求已装 Xcode Command Line Tools；分别编译两个架构后用 `lipo` 合并，最低部署版本 macOS 12.0）。
 - 环境变量：`XINGCHI_TLSBRIDGE_PORT`（默认 18470）、`HTTPS_PROXY`（默认 127.0.0.1:7890）。
 - 日志：`~/Library/Logs/xingchi-tlsbridge.log`（由插件拉起时）。
 - 插件选项：`tlsBridge`（默认 `http://127.0.0.1:18470`，设为 `""` 或缺省则不启用、直连星驰）。
